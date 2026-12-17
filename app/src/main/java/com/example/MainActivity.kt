@@ -295,6 +295,9 @@ private fun GemNMainShell(
     if (launchIntent != null) {
       launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       runCatching { context.startActivity(launchIntent) }
+        .onFailure { viewModel.notifyAppLaunchUnavailable(packageName) }
+    } else {
+      viewModel.notifyAppLaunchUnavailable(packageName)
     }
   }
 
@@ -411,6 +414,7 @@ private fun GemNMainShell(
                 onStopGuest = { pkg -> viewModel.stopGuestSession(pkg) },
                 onStopAllSessions = viewModel::stopAllSessions,
                 onRestartGuest = viewModel::restartGuestSession,
+                onOpenGuestApp = viewModel::openRunningGuestApp,
                 onOpenDetails = { app -> detailGuestPackage = app.packageName },
                 onOpenConnectSheet = { pkg -> viewModel.openComputerAttachSheet(pkg) },
                 onOpenConsole = { viewModel.setConsoleOpen(true) },
@@ -592,6 +596,7 @@ private fun GemNMainShell(
           },
           onDiagnosticPing = viewModel::emitDiagnosticPing,
           onCopyText = ::copyToClipboard,
+          onOpenApp = viewModel::openRunningGuestApp,
           onRestartSession = viewModel::restartGuestSession,
           onStopSession = { pkg -> viewModel.stopGuestSession(pkg) },
           onOpenConnectSheet = { pkg ->

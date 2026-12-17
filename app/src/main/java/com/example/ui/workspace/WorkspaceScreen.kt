@@ -23,11 +23,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Computer
@@ -35,7 +37,6 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Stop
@@ -77,6 +78,7 @@ import com.example.data.model.PreFlightIssue
 import com.example.data.model.SessionState
 import com.example.ui.FridaBoxUiState
 import com.example.ui.WorkspaceFilter
+import com.example.ui.components.AppIconAvatar
 import com.example.ui.components.LaunchModeSegmentedControl
 import com.example.ui.components.StatusPulseDot
 import com.example.ui.components.TelemetryBadge
@@ -96,6 +98,7 @@ fun WorkspaceScreen(
   onStopGuest: (String) -> Unit,
   onStopAllSessions: () -> Unit,
   onRestartGuest: (String) -> Unit,
+  onOpenGuestApp: (String) -> Unit,
   onOpenDetails: (GuestAppEntity) -> Unit,
   onOpenConnectSheet: (String) -> Unit,
   onOpenConsole: () -> Unit,
@@ -151,7 +154,7 @@ fun WorkspaceScreen(
                 modifier = Modifier.testTag("workspace_guide_button")
               ) {
                 Icon(
-                  imageVector = Icons.Outlined.HelpOutline,
+                  imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                   contentDescription = "Mở hướng dẫn sử dụng",
                   tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -169,118 +172,125 @@ fun WorkspaceScreen(
             }
           }
 
-          // Runtime Telemetry Strip
-          Surface(
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, semantic.cardBorder),
-            modifier = Modifier
-              .fillMaxWidth()
-              .clickable(onClick = onJumpToGadgets)
-              .testTag("telemetry_strip")
+          // Compact 2-Column Telemetry Strip (Gadget + AI/MCP side-by-side — saves vertical space!)
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
           ) {
-            Row(
+            Surface(
+              color = MaterialTheme.colorScheme.surface,
+              shape = RoundedCornerShape(14.dp),
+              border = BorderStroke(1.dp, semantic.cardBorder),
               modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween
+                .weight(1f)
+                .clickable(onClick = onJumpToGadgets)
+                .testTag("telemetry_strip")
             ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
+              Column(
+                modifier = Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
               ) {
-                Box(
-                  modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                  contentAlignment = Alignment.Center
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                  Icon(
-                    imageVector = Icons.Rounded.Memory,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
+                  Box(
+                    modifier = Modifier
+                      .size(28.dp)
+                      .clip(RoundedCornerShape(8.dp))
+                      .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.Memory,
+                      contentDescription = null,
+                      tint = MaterialTheme.colorScheme.primary,
+                      modifier = Modifier.size(16.dp)
+                    )
+                  }
+                  TelemetryBadge(
+                    text = if (uiState.runningSessionCount > 0) "${uiState.runningSessionCount} CHẠY" else "SẴN SÀNG",
+                    containerColor = if (uiState.runningSessionCount > 0) semantic.runningContainer else MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = if (uiState.runningSessionCount > 0) semantic.running else MaterialTheme.colorScheme.onSurfaceVariant,
+                    monospace = true
                   )
                 }
                 Column {
                   Text(
                     text = uiState.pinnedGadget?.let { "Gadget ${it.tagName}" } ?: "Chưa ghim Gadget",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                   )
                   val bridgeLabel = buildList {
                     if (uiState.bridgesSupportedByGadget && uiState.bridgeConfig.javaBridgeEnabled) add("Java")
                     if (uiState.bridgesSupportedByGadget && uiState.bridgeConfig.il2cppBridgeEnabled) add("IL2CPP")
-                  }.ifEmpty { listOf("Không bật cầu nối") }.joinToString(" + ")
+                  }.ifEmpty { listOf("Cơ bản") }.joinToString("+")
                   Text(
                     text = "${uiState.deviceAbi} • $bridgeLabel",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                   )
                 }
               }
-
-              TelemetryBadge(
-                text = if (uiState.runningSessionCount > 0) "${uiState.runningSessionCount} ĐANG CHẠY" else "CHỜ LỆNH",
-                containerColor = if (uiState.runningSessionCount > 0) semantic.runningContainer else MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = if (uiState.runningSessionCount > 0) semantic.running else MaterialTheme.colorScheme.onSurfaceVariant,
-                monospace = true
-              )
             }
-          }
 
-          // AI Gemini + AntiGem No-Root Bridge Quick Strip
-          Surface(
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(
-              1.dp,
-              if (mcpServerRunning) semantic.computer.copy(alpha = 0.5f) else semantic.cardBorder
-            ),
-            modifier = Modifier
-              .fillMaxWidth()
-              .clickable(onClick = onJumpToAiBridge)
-              .testTag("ai_antigem_status_strip")
-          ) {
-            Row(
+            Surface(
+              color = MaterialTheme.colorScheme.surface,
+              shape = RoundedCornerShape(14.dp),
+              border = BorderStroke(
+                1.dp,
+                if (mcpServerRunning) semantic.computer.copy(alpha = 0.5f) else semantic.cardBorder
+              ),
               modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween
+                .weight(1f)
+                .clickable(onClick = onJumpToAiBridge)
+                .testTag("ai_antigem_status_strip")
             ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
+              Column(
+                modifier = Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
               ) {
-                Box(
-                  modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(semantic.computerContainer),
-                  contentAlignment = Alignment.Center
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                  Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = semantic.computer,
-                    modifier = Modifier.size(18.dp)
+                  Box(
+                    modifier = Modifier
+                      .size(28.dp)
+                      .clip(RoundedCornerShape(8.dp))
+                      .background(semantic.computerContainer),
+                    contentAlignment = Alignment.Center
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.AutoAwesome,
+                      contentDescription = null,
+                      tint = semantic.computer,
+                      modifier = Modifier.size(16.dp)
+                    )
+                  }
+                  TelemetryBadge(
+                    text = if (mcpServerRunning) "MCP ON" else "MỞ AI",
+                    containerColor = if (mcpServerRunning) semantic.runningContainer else semantic.computerContainer,
+                    contentColor = if (mcpServerRunning) semantic.running else semantic.computer,
+                    monospace = true
                   )
                 }
                 Column {
                   Text(
-                    text = "AI Gemini & AntiGem No-Root",
+                    text = "AI & AntiGem",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
                   Text(
-                    text = if (mcpServerRunning) "MCP Server bật • 127.0.0.1:$mcpServerPort" else "Bấm để chat AI hoặc bật cầu nối AntiGem",
+                    text = if (mcpServerRunning) "127.0.0.1:$mcpServerPort" else "No-Root Bridge",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -288,20 +298,13 @@ fun WorkspaceScreen(
                   )
                 }
               }
-
-              TelemetryBadge(
-                text = if (mcpServerRunning) "MCP ON" else "MỞ AI",
-                containerColor = if (mcpServerRunning) semantic.runningContainer else semantic.computerContainer,
-                contentColor = if (mcpServerRunning) semantic.running else semantic.computer,
-                monospace = true
-              )
             }
           }
 
-          // Optional CH Play Status Strip
+          // Compact Single-Line Optional CH Play Status Strip
           Surface(
             color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(12.dp),
             border = BorderStroke(
               1.dp,
               if (isChPlaySignedIn) semantic.running.copy(alpha = 0.4f) else semantic.cardBorder
@@ -314,53 +317,28 @@ fun WorkspaceScreen(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 9.dp),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              Icon(
+                imageVector = Icons.Rounded.SportsEsports,
+                contentDescription = null,
+                tint = if (isChPlaySignedIn) semantic.running else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+              )
+              Text(
+                text = if (isChPlaySignedIn) {
+                  "CH Play: ${playGamerTag?.ifBlank { "Đã kết nối" } ?: "Đã kết nối"} (${linkedGamePackages.size} game)"
+                } else {
+                  "CH Play: Chưa đăng nhập (Tùy chọn)"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
-              ) {
-                Box(
-                  modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (isChPlaySignedIn) semantic.runningContainer else MaterialTheme.colorScheme.surfaceVariant),
-                  contentAlignment = Alignment.Center
-                ) {
-                  Icon(
-                    imageVector = Icons.Rounded.SportsEsports,
-                    contentDescription = null,
-                    tint = if (isChPlaySignedIn) semantic.running else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                  )
-                }
-                Column {
-                  Text(
-                    text = if (isChPlaySignedIn) {
-                      "CH Play: ${playGamerTag?.ifBlank { "Đã kết nối" } ?: "Đã kết nối"}"
-                    } else {
-                      "CH Play: Chưa đăng nhập (Tùy chọn)"
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                  Text(
-                    text = if (isChPlaySignedIn) {
-                      "${linkedGamePackages.size} game đang liên kết tự động khi chơi"
-                    } else {
-                      "Không bắt buộc — bấm để kết nối khi chơi game"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                  )
-                }
-              }
-
+              )
               TelemetryBadge(
                 text = if (isChPlaySignedIn) "QUẢN LÝ" else "ĐĂNG NHẬP",
                 containerColor = if (isChPlaySignedIn) semantic.runningContainer else MaterialTheme.colorScheme.surfaceVariant,
@@ -370,7 +348,7 @@ fun WorkspaceScreen(
             }
           }
 
-          // Active Batch Session Control Bar
+          // Active Batch Session Control Bar (guaranteed single-line, zero awkward text wrap)
           AnimatedVisibility(visible = uiState.runningSessionCount > 0) {
             Surface(
               color = semantic.runningContainer.copy(alpha = 0.72f),
@@ -381,34 +359,33 @@ fun WorkspaceScreen(
               Row(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .padding(horizontal = 12.dp, vertical = 6.dp),
+                  .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
               ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                StatusPulseDot(state = uiState.primaryActiveSession?.state ?: SessionState.RUNNING)
+                Text(
+                  text = "${uiState.runningSessionCount} phiên chạy",
+                  style = MaterialTheme.typography.labelLarge,
+                  color = MaterialTheme.colorScheme.onSurface,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                   modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                  onClick = onOpenConsole,
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                 ) {
-                  StatusPulseDot(state = uiState.primaryActiveSession?.state ?: SessionState.RUNNING)
-                  Text(
-                    text = "${uiState.runningSessionCount} phiên đang hoạt động",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                  )
+                  Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(16.dp))
+                  Spacer(Modifier.width(4.dp))
+                  Text("Console", maxLines = 1)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                  TextButton(onClick = onOpenConsole) {
-                    Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Console")
-                  }
-                  TextButton(
-                    onClick = onStopAllSessions,
-                    modifier = Modifier.testTag("stop_all_sessions_button")
-                  ) {
-                    Text("Dừng hết", color = semantic.error)
-                  }
+                TextButton(
+                  onClick = onStopAllSessions,
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                  modifier = Modifier.testTag("stop_all_sessions_button")
+                ) {
+                  Text("Dừng hết", color = semantic.error, maxLines = 1)
                 }
               }
             }
@@ -560,6 +537,7 @@ fun WorkspaceScreen(
             isLinkedToChPlay = app.packageName in linkedGamePackages,
             onModeSelect = { mode -> onModeChange(app, mode) },
             onLaunch = { onLaunchGuest(app) },
+            onOpenApp = { onOpenGuestApp(app.packageName) },
             onStop = { onStopGuest(app.packageName) },
             onRestart = { onRestartGuest(app.packageName) },
             onOpenDetails = { onOpenDetails(app) },
@@ -669,7 +647,7 @@ private fun EmptyWorkspaceHeroCard(
             .align(Alignment.CenterHorizontally)
             .testTag("empty_open_guide_button")
         ) {
-          Icon(Icons.Outlined.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+          Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(Modifier.width(6.dp))
           Text("Xem tóm tắt & hướng dẫn sử dụng nhanh")
         }
@@ -690,6 +668,7 @@ private fun GuestAppCard(
   isLinkedToChPlay: Boolean,
   onModeSelect: (LaunchMode) -> Unit,
   onLaunch: () -> Unit,
+  onOpenApp: () -> Unit,
   onStop: () -> Unit,
   onRestart: () -> Unit,
   onOpenDetails: () -> Unit,
@@ -721,26 +700,13 @@ private fun GuestAppCard(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Box(
-          modifier = Modifier
-            .size(44.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-              Brush.linearGradient(
-                listOf(
-                  MaterialTheme.colorScheme.primaryContainer,
-                  semantic.computerContainer
-                )
-              )
-            ),
-          contentAlignment = Alignment.Center
-        ) {
-          Text(
-            text = app.appName.take(2).uppercase(),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onPrimaryContainer
-          )
-        }
+        AppIconAvatar(
+          packageName = app.packageName,
+          appName = app.appName,
+          apkPath = app.privateStoragePath,
+          size = 46.dp,
+          cornerRadius = 12.dp
+        )
 
         Spacer(Modifier.width(12.dp))
 
@@ -987,18 +953,33 @@ private fun GuestAppCard(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
       ) {
         if (isActive) {
+          Button(
+            onClick = onOpenApp,
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier
+              .weight(1.1f)
+              .height(48.dp)
+              .testTag("open_active_${app.packageName}")
+          ) {
+            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(5.dp))
+            Text("Mở app", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+          }
+
           OutlinedButton(
             onClick = onRestart,
             shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, semantic.cardBorder),
+            contentPadding = PaddingValues(horizontal = 10.dp),
             modifier = Modifier
               .weight(1f)
               .height(48.dp)
               .testTag("restart_${app.packageName}")
           ) {
-            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Chạy lại", style = MaterialTheme.typography.labelLarge)
+            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("Chạy lại", style = MaterialTheme.typography.labelLarge, maxLines = 1)
           }
 
           Button(
@@ -1008,14 +989,15 @@ private fun GuestAppCard(
               containerColor = semantic.errorContainer,
               contentColor = semantic.error
             ),
+            contentPadding = PaddingValues(horizontal = 12.dp),
             modifier = Modifier
-              .weight(1f)
+              .weight(0.85f)
               .height(48.dp)
               .testTag("stop_${app.packageName}")
           ) {
-            Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Dừng", style = MaterialTheme.typography.labelLarge)
+            Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("Dừng", style = MaterialTheme.typography.labelLarge, maxLines = 1)
           }
         } else {
           Button(

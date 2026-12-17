@@ -479,7 +479,8 @@ class FridaBoxViewModel(application: Application) : AndroidViewModel(application
             message = "Đã tổng hợp ${attached.size} kịch bản [Cầu nối: $bridgesSummary] • SHA-256: ${composedSha.take(14)}…"
           )
           incrementUnreadLogs(2)
-          _snackbarEvents.tryEmit("Đang chạy ${app.appName} ở chế độ Tại máy")
+          _snackbarEvents.tryEmit("Đang mở ${app.appName} ở chế độ Tại máy")
+          _launchNativePackageEvent.tryEmit(app.packageName)
         }
 
         LaunchMode.COMPUTER -> {
@@ -602,6 +603,23 @@ class FridaBoxViewModel(application: Application) : AndroidViewModel(application
     val app = uiState.value.guestApps.firstOrNull { it.packageName == packageName } ?: return
     stopGuestSession(packageName, silent = true)
     launchGuest(app)
+  }
+
+  fun openRunningGuestApp(packageName: String) {
+    _launchNativePackageEvent.tryEmit(packageName)
+  }
+
+  fun notifyAppLaunchUnavailable(packageName: String) {
+    viewModelScope.launch {
+      repository.appendLog(
+        packageName = packageName,
+        level = LogLevel.WARN,
+        tag = "Khởi chạy",
+        message = "Không tìm thấy gói '$packageName' đã cài trên thiết bị. Chỉ có thể mở trực tiếp ứng dụng đã cài đặt sẵn."
+      )
+      incrementUnreadLogs()
+    }
+    _snackbarEvents.tryEmit("Không mở được $packageName: ứng dụng chưa được cài đặt trên máy")
   }
 
   fun openComputerAttachSheet(packageName: String?) {

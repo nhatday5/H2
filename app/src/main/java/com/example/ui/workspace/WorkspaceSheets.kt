@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -68,6 +69,7 @@ import com.example.data.local.ScriptEntity
 import com.example.data.model.ActiveSessionInfo
 import com.example.data.model.InstalledAppCandidate
 import com.example.data.model.SessionState
+import com.example.ui.components.AppIconAvatar
 import com.example.ui.components.CopyableCommandCard
 import com.example.ui.components.StatusPulseDot
 import com.example.ui.components.TelemetryBadge
@@ -175,6 +177,14 @@ fun CloneInstalledAppSheet(
                   .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
               ) {
+                AppIconAvatar(
+                  packageName = item.packageName,
+                  appName = item.appName,
+                  apkPath = item.sourceApkPath,
+                  size = 44.dp,
+                  cornerRadius = 11.dp
+                )
+                Spacer(Modifier.width(10.dp))
                 Column(
                   modifier = Modifier.weight(1f),
                   verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -194,7 +204,7 @@ fun CloneInstalledAppSheet(
                   )
                   Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TelemetryBadge(
-                      text = if (item.isArm64Supported) "ARM64 OK" else "Khác ARM64",
+                      text = if (item.isArm64Supported) "ARM64" else "Khác ARM64",
                       containerColor = if (item.isArm64Supported) semantic.runningContainer else semantic.pausedContainer,
                       contentColor = if (item.isArm64Supported) semantic.running else semantic.paused,
                       monospace = true
@@ -205,14 +215,6 @@ fun CloneInstalledAppSheet(
                       contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                       monospace = true
                     )
-                    if (item.splitCount > 0) {
-                      TelemetryBadge(
-                        text = "${item.splitCount} split",
-                        containerColor = semantic.computerContainer,
-                        contentColor = semantic.computer,
-                        monospace = true
-                      )
-                    }
                   }
                 }
                 Spacer(Modifier.width(8.dp))
@@ -220,9 +222,13 @@ fun CloneInstalledAppSheet(
                   onClick = { onClone(item) },
                   enabled = !item.alreadyImported,
                   shape = RoundedCornerShape(10.dp),
+                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                   modifier = Modifier.testTag("clone_item_${item.packageName}")
                 ) {
-                  Text(if (item.alreadyImported) "Đã thêm" else "Nhân bản")
+                  Text(
+                    text = if (item.alreadyImported) "Đã thêm" else "Nhân bản",
+                    maxLines = 1
+                  )
                 }
               }
             }
@@ -263,13 +269,32 @@ fun GuestDetailSheet(
         .padding(horizontal = 16.dp, vertical = 8.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-      Column {
-        Text(text = app.appName, style = MaterialTheme.typography.headlineSmall)
-        Text(
-          text = "${app.packageName} • v${app.versionName}",
-          style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-          color = MaterialTheme.colorScheme.onSurfaceVariant
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
+        AppIconAvatar(
+          packageName = app.packageName,
+          appName = app.appName,
+          apkPath = app.privateStoragePath,
+          size = 48.dp,
+          cornerRadius = 12.dp
         )
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = app.appName,
+            style = MaterialTheme.typography.headlineSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+          Text(
+            text = "${app.packageName} • v${app.versionName}",
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
       }
 
       // Deep APK Inspector Metrics Grid

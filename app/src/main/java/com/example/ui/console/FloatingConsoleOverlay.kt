@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Computer
@@ -49,6 +51,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -83,6 +86,7 @@ import com.example.data.model.LaunchMode
 import com.example.data.model.LogLevel
 import com.example.data.model.SessionState
 import com.example.ui.FridaBoxUiState
+import com.example.ui.components.AppIconAvatar
 import com.example.ui.components.StatusPulseDot
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalFridaSemanticColors
@@ -99,6 +103,7 @@ fun FloatingConsoleOverlay(
   onExportLogs: () -> Unit,
   onDiagnosticPing: () -> Unit,
   onCopyText: (String, String) -> Unit,
+  onOpenApp: (String) -> Unit,
   onRestartSession: (String) -> Unit,
   onStopSession: (String) -> Unit,
   onOpenConnectSheet: (String) -> Unit,
@@ -220,6 +225,7 @@ fun FloatingConsoleOverlay(
         onExportLogs = onExportLogs,
         onDiagnosticPing = onDiagnosticPing,
         onCopyText = onCopyText,
+        onOpenApp = onOpenApp,
         onRestartSession = onRestartSession,
         onStopSession = onStopSession,
         onOpenConnectSheet = onOpenConnectSheet
@@ -236,6 +242,7 @@ private fun DevConsoleDrawer(
   onExportLogs: () -> Unit,
   onDiagnosticPing: () -> Unit,
   onCopyText: (String, String) -> Unit,
+  onOpenApp: (String) -> Unit,
   onRestartSession: (String) -> Unit,
   onStopSession: (String) -> Unit,
   onOpenConnectSheet: (String) -> Unit
@@ -283,11 +290,27 @@ private fun DevConsoleDrawer(
       .testTag("dev_console_drawer")
   ) {
     Column(modifier = Modifier.fillMaxSize()) {
-      // Console Header
+      // Subtle top sheet handle pill
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(top = 8.dp, bottom = 2.dp),
+        contentAlignment = Alignment.Center
+      ) {
+        Box(
+          modifier = Modifier
+            .width(38.dp)
+            .height(4.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f))
+        )
+      }
+
+      // Row 1: Clean single-line Title Bar + Expand / Close only (zero vertical text squashing!)
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
+          .padding(start = 16.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
         Icon(
@@ -299,72 +322,11 @@ private fun DevConsoleDrawer(
         Spacer(Modifier.width(8.dp))
         Text(
           text = "Nhật ký phiên (${filteredLogs.size})",
-          style = MaterialTheme.typography.titleSmall,
+          style = MaterialTheme.typography.titleMedium,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
           modifier = Modifier.weight(1f)
         )
-
-        IconButton(
-          onClick = onDiagnosticPing,
-          modifier = Modifier.testTag("console_ping_button")
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.BugReport,
-            contentDescription = "Gửi tín hiệu chẩn đoán",
-            tint = semantic.computer,
-            modifier = Modifier.size(20.dp)
-          )
-        }
-        IconButton(
-          onClick = {
-            if (filteredLogs.isNotEmpty()) {
-              val allText = filteredLogs.joinToString("\n") {
-                "${timeFormatter.format(Date(it.timestamp))} [${it.level}] [${it.tag}] ${it.message}"
-              }
-              onCopyText("toàn bộ nhật ký", allText)
-            }
-          },
-          modifier = Modifier.testTag("console_copy_all_button")
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.ContentCopy,
-            contentDescription = "Sao chép toàn bộ nhật ký",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(19.dp)
-          )
-        }
-        IconButton(
-          onClick = { autoScrollPaused = !autoScrollPaused },
-          modifier = Modifier.testTag("console_pause_scroll_button")
-        ) {
-          Icon(
-            imageVector = if (autoScrollPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-            contentDescription = if (autoScrollPaused) "Tiếp tục tự cuộn" else "Tạm dừng tự cuộn",
-            tint = if (autoScrollPaused) semantic.paused else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
-          )
-        }
-        IconButton(
-          onClick = onExportLogs,
-          modifier = Modifier.testTag("console_export_button")
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.Download,
-            contentDescription = "Xuất nhật ký ra tệp",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
-          )
-        }
-        IconButton(
-          onClick = onClearLogs,
-          modifier = Modifier.testTag("console_clear_button")
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.DeleteSweep,
-            contentDescription = "Xóa nhật ký",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
-          )
-        }
         IconButton(
           onClick = { isExpandedFull = !isExpandedFull },
           modifier = Modifier.testTag("console_resize_button")
@@ -383,25 +345,107 @@ private fun DevConsoleDrawer(
         }
       }
 
-      // In-Overlay Active Session Quick Controls
+      // Row 2: Dedicated Scrollable Action Toolbar (crisp labels, zero crowding)
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .horizontalScroll(rememberScrollState())
+          .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        AssistChip(
+          onClick = onDiagnosticPing,
+          leadingIcon = {
+            Icon(
+              imageVector = Icons.Rounded.BugReport,
+              contentDescription = null,
+              tint = semantic.computer,
+              modifier = Modifier.size(16.dp)
+            )
+          },
+          label = { Text("Chẩn đoán", style = MaterialTheme.typography.labelSmall) },
+          modifier = Modifier.testTag("console_ping_button")
+        )
+        AssistChip(
+          onClick = {
+            if (filteredLogs.isNotEmpty()) {
+              val allText = filteredLogs.joinToString("\n") {
+                "${timeFormatter.format(Date(it.timestamp))} [${it.level}] [${it.tag}] ${it.message}"
+              }
+              onCopyText("toàn bộ nhật ký", allText)
+            }
+          },
+          leadingIcon = {
+            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+          },
+          label = { Text("Sao chép", style = MaterialTheme.typography.labelSmall) },
+          modifier = Modifier.testTag("console_copy_all_button")
+        )
+        AssistChip(
+          onClick = { autoScrollPaused = !autoScrollPaused },
+          leadingIcon = {
+            Icon(
+              imageVector = if (autoScrollPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+              contentDescription = null,
+              tint = if (autoScrollPaused) semantic.paused else MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.size(16.dp)
+            )
+          },
+          label = {
+            Text(
+              text = if (autoScrollPaused) "Tiếp tục" else "Tạm dừng",
+              style = MaterialTheme.typography.labelSmall
+            )
+          },
+          modifier = Modifier.testTag("console_pause_scroll_button")
+        )
+        AssistChip(
+          onClick = onExportLogs,
+          leadingIcon = {
+            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+          },
+          label = { Text("Xuất tệp", style = MaterialTheme.typography.labelSmall) },
+          modifier = Modifier.testTag("console_export_button")
+        )
+        AssistChip(
+          onClick = onClearLogs,
+          leadingIcon = {
+            Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+          },
+          label = { Text("Xóa log", style = MaterialTheme.typography.labelSmall) },
+          modifier = Modifier.testTag("console_clear_button")
+        )
+      }
+
+      // In-Overlay Active Session Quick Controls with real App Icon + Open App action
       val activeSession = uiState.primaryActiveSession
       if (activeSession != null) {
+        val matchingGuest = uiState.guestApps.firstOrNull { it.packageName == activeSession.packageName }
         Surface(
           color = MaterialTheme.colorScheme.background,
           modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
-          shape = RoundedCornerShape(10.dp),
+          shape = RoundedCornerShape(12.dp),
           border = BorderStroke(1.dp, semantic.cardBorder)
         ) {
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(horizontal = 10.dp, vertical = 4.dp),
+              .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
           ) {
-            StatusPulseDot(state = activeSession.state)
+            AppIconAvatar(
+              packageName = activeSession.packageName,
+              appName = activeSession.appName,
+              apkPath = matchingGuest?.privateStoragePath,
+              size = 28.dp,
+              cornerRadius = 7.dp
+            )
             Spacer(Modifier.width(8.dp))
+            StatusPulseDot(state = activeSession.state)
+            Spacer(Modifier.width(6.dp))
             Text(
               text = activeSession.appName,
               style = MaterialTheme.typography.labelLarge,
@@ -409,6 +453,17 @@ private fun DevConsoleDrawer(
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f)
             )
+            IconButton(
+              onClick = { onOpenApp(activeSession.packageName) },
+              modifier = Modifier.testTag("console_open_app_button")
+            ) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                contentDescription = "Mở ứng dụng ${activeSession.appName}",
+                tint = semantic.running,
+                modifier = Modifier.size(18.dp)
+              )
+            }
             if (activeSession.mode == LaunchMode.COMPUTER) {
               IconButton(onClick = { onOpenConnectSheet(activeSession.packageName) }) {
                 Icon(
@@ -439,24 +494,35 @@ private fun DevConsoleDrawer(
         }
       }
 
-      // Search & Level Filter Row
+      // Search & Edge-to-Edge Scrollable Level Filter Row
       Column(
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
       ) {
         OutlinedTextField(
           value = searchQuery,
           onValueChange = { searchQuery = it },
-          placeholder = { Text("Lọc log theo thẻ, tên gói hoặc từ khóa…", style = MaterialTheme.typography.bodySmall) },
+          placeholder = {
+            Text(
+              text = "Lọc log theo thẻ, tên gói hoặc từ khóa…",
+              style = MaterialTheme.typography.bodySmall,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+          },
           leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
           singleLine = true,
           shape = RoundedCornerShape(10.dp),
           modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 12.dp)
             .testTag("console_search_input")
         )
 
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyRow(
+          contentPadding = PaddingValues(horizontal = 12.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
           item {
             FilterChip(
               selected = selectedLevel == null && selectedPackage == null,
