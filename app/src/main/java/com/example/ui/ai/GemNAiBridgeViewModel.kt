@@ -1,14 +1,17 @@
 package com.example.ui.ai
 
+import android.app.Application
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.antigem.AntiGemBridgeClient
 import com.example.data.antigem.AntiGemHandshakeResult
 import com.example.data.antigem.AntiGemPortProbeResult
-import com.example.data.antigem.GemNLocalMcpServer
-import com.example.data.antigem.GemNMcpToolDelegate
+import com.example.data.antigem.DEFAULT_LOCAL_MCP_PORT
 import com.example.data.antigem.McpTrafficEntry
+import com.example.debugbridge.DevBridgeActionDelegate
+import com.example.debugbridge.DevBridgePlatform
+import com.example.debugbridge.DevNetworkCaptureEntry
 import com.example.ui.FridaBoxUiState
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
@@ -87,15 +90,21 @@ data class AiAndAntiGemUiState(
   val lastScriptError: String? = null,
   val includeWorkspaceContext: Boolean = true,
 
-  // Embedded GemN No-Root MCP Server state (inbound for AntiGem / Claude Code / Codex / OpenCode)
+  // Embedded GemN Debug-Only No-Root Deep MCP + REST Bridge (BuildConfig.DEBUG isolated)
+  val isDebugBridgeSupported: Boolean = DevBridgePlatform.isDebugBuildEnabled,
   val localMcpRunning: Boolean = false,
-  val localMcpPort: Int = GemNLocalMcpServer.DEFAULT_PORT,
+  val localMcpPort: Int = DEFAULT_LOCAL_MCP_PORT,
   val localMcpToken: String = "",
   val requireLocalToken: Boolean = true,
+  val allowSqliteWrites: Boolean = false,
   val localServerError: String? = null,
   val mcpTrafficLogs: List<McpTrafficEntry> = emptyList(),
+  val networkCaptures: List<DevNetworkCaptureEntry> = emptyList(),
   val selfTestResult: AntiGemHandshakeResult? = null,
   val isRunningSelfTest: Boolean = false,
+  val quickProbeTitle: String? = null,
+  val quickProbeResult: String? = null,
+  val isRunningQuickProbe: Boolean = false,
 
   // Outbound AntiGem No-Root Bridge Client state (connects to 127.0.0.1:1244/1245/1246 or PC LAN)
   val antiGemHost: String = "127.0.0.1",
@@ -110,24 +119,24 @@ data class AiAndAntiGemUiState(
 )
 
 class GemNAiBridgeViewModel(
-  private val toolDelegate: GemNMcpToolDelegate
+  application: Application,
+  private val toolDelegate: DevBridgeActionDelegate
 ) : ViewModel() {
 
   private val bridgeClient = AntiGemBridgeClient()
-  private val localServer = GemNLocalMcpServer(
-    delegate = toolDelegate,
-    onTrafficEvent = { entry ->
-      _uiState.update { state ->
-        state.copy(mcpTrafficLogs = (listOf(entry) + state.mcpTrafficLogs).take(40))
-      }
-    }
+  private val serverHandle = DevBridgePlatform.createServerHandle(
+    application = application,
+    delegate = toolDelegate
   )
 
   private val chatHistory = mutableListOf<Content>()
   private var nextMessageId = 1L
 
   private val _uiState = MutableStateFlow(
-    AiAndAntiGemUiState(localMcpToken = generateLocalToken())
+    AiAndAntiGemUiState(
+      isDebugBridgeSupported = serverHandle.isSupportedInThisBuild,
+      localMcpToken = generateLocalToken()
+    )
   )
   val uiState: StateFlow<AiAndAntiGemUiState> = _uiState.asStateFlow()
 
@@ -203,13 +212,20 @@ class GemNAiBridgeViewModel(
   }
 
   init {
-    // Auto-start embedded loopback MCP server so AntiGem can plug into GemN immediately (No-Root)
-    startLocalMcpServer()
+    viewModelScope.launch {
+      serverHandle.networkCaptures.collect { captures ->
+        _uiState.update { it.copy(networkCaptures = captures) }
+      }
+    }
+    // Auto-start embedded loopback Debug Bridge only on DEBUG builds (zero footprint in release)
+    if (serverHandle.isSupportedInThisBuild) {
+      startLocalMcpServer()
+    }
   }
 
   override fun onCleared() {
     super.onCleared()
-    localServer.stop()
+    serverHandle.stop()
   }
 
   private fun isTransientAiFailure(e: Exception): Boolean {
@@ -446,7 +462,7 @@ class GemNAiBridgeViewModel(
     }
   }
 
-  // --- Embedded GemN No-Root MCP Server Controls ---
+  // --- Embedded GemN Debug-Only Loopback Bridge Controls ---
 
   fun setLocalMcpPort(portText: String) {
     val parsed = portText.filter { it.isDigit() }.toIntOrNull() ?: return
@@ -455,16 +471,36 @@ class GemNAiBridgeViewModel(
 
   fun setRequireLocalToken(required: Boolean) {
     _uiState.update { it.copy(requireLocalToken = required) }
-    localServer.requireToken = required
+    serverHandle.updateConfig(
+      requireAuthToken = required,
+      allowSqliteWrites = _uiState.value.allowSqliteWrites
+    )
+  }
+
+  fun setAllowSqliteWrites(allow: Boolean) {
+    _uiState.update { it.copy(allowSqliteWrites = allow) }
+    serverHandle.updateConfig(
+      requireAuthToken = _uiState.value.requireLocalToken,
+      allowSqliteWrites = allow
+    )
+    _toastEvents.tryEmit(
+      if (allow) "Đã bật ghi SQLite (Write) qua Debug Bridge"
+      else "Đã khóa SQLite về chế độ Chỉ Đọc (Read-Only)"
+    )
+  }
+
+  fun clearNetworkCaptures() {
+    serverHandle.clearNetworkCaptures()
+    _toastEvents.tryEmit("Đã xóa bộ đệm vòng HTTPS")
   }
 
   fun regenerateLocalToken() {
     val newToken = generateLocalToken()
     _uiState.update { it.copy(localMcpToken = newToken) }
-    if (localServer.isRunning) {
+    if (serverHandle.isRunning) {
       startLocalMcpServer()
     }
-    _toastEvents.tryEmit("Đã tạo mã Token kết nối AntiGem mới")
+    _toastEvents.tryEmit("Đã tạo X-Dev-Token mới cho AntiGem")
   }
 
   fun toggleLocalMcpServer(enable: Boolean) {
@@ -473,11 +509,26 @@ class GemNAiBridgeViewModel(
 
   fun startLocalMcpServer() {
     val state = _uiState.value
-    val result = localServer.start(
+    if (!serverHandle.isSupportedInThisBuild) {
+      _uiState.update {
+        it.copy(
+          localMcpRunning = false,
+          localServerError = "Cổng Debug nội bộ bị tắt hoàn toàn ở bản Release (cách ly bằng src/debug/ & BuildConfig.DEBUG)."
+        )
+      }
+      return
+    }
+    val result = serverHandle.start(
       scope = viewModelScope,
       port = state.localMcpPort,
-      token = state.localMcpToken,
-      requireAuthToken = state.requireLocalToken
+      devToken = state.localMcpToken,
+      requireAuthToken = state.requireLocalToken,
+      allowSqliteWrites = state.allowSqliteWrites,
+      onTrafficEvent = { entry ->
+        _uiState.update { current ->
+          current.copy(mcpTrafficLogs = (listOf(entry) + current.mcpTrafficLogs).take(50))
+        }
+      }
     )
     result.onSuccess { boundPort ->
       _uiState.update {
@@ -491,28 +542,28 @@ class GemNAiBridgeViewModel(
       _uiState.update {
         it.copy(
           localMcpRunning = false,
-          localServerError = "Không mở được cổng ${state.localMcpPort}: ${err.localizedMessage ?: "Cổng đang bận"}"
+          localServerError = "Không mở được cổng 127.0.0.1:${state.localMcpPort}: ${err.localizedMessage ?: "Cổng đang bận"}"
         )
       }
     }
   }
 
   fun stopLocalMcpServer() {
-    localServer.stop()
+    serverHandle.stop()
     _uiState.update { it.copy(localMcpRunning = false) }
   }
 
   fun runLocalMcpSelfTest() {
     val state = _uiState.value
     if (!state.localMcpRunning) {
-      _toastEvents.tryEmit("Hãy bật GemN MCP Server trước khi tự kiểm tra.")
+      _toastEvents.tryEmit("Hãy bật GemN Debug Bridge trước khi tự kiểm tra.")
       return
     }
     viewModelScope.launch {
       _uiState.update { it.copy(isRunningSelfTest = true) }
       val result = bridgeClient.performMcpHandshake(
         endpointUrl = "http://127.0.0.1:${state.localMcpPort}/mcp",
-        bearerToken = if (state.requireLocalToken) state.localMcpToken else ""
+        devToken = if (state.requireLocalToken) state.localMcpToken else ""
       )
       _uiState.update {
         it.copy(
@@ -521,6 +572,43 @@ class GemNAiBridgeViewModel(
         )
       }
       _toastEvents.tryEmit(result.rawDetail)
+    }
+  }
+
+  fun runDeepQuickProbe(path: String, label: String) {
+    val state = _uiState.value
+    if (!state.localMcpRunning) {
+      _toastEvents.tryEmit("Hãy bật GemN Debug Bridge trên 127.0.0.1:${state.localMcpPort} trước.")
+      return
+    }
+    viewModelScope.launch {
+      _uiState.update { it.copy(isRunningQuickProbe = true, quickProbeTitle = label) }
+      val token = if (state.requireLocalToken) state.localMcpToken else ""
+      val res = bridgeClient.fetchLocalDebugEndpoint(
+        port = state.localMcpPort,
+        path = path,
+        devToken = token
+      )
+      res.onSuccess { rawJson ->
+        val pretty = runCatching { JSONObject(rawJson).toString(2) }.getOrDefault(rawJson)
+        _uiState.update {
+          it.copy(
+            isRunningQuickProbe = false,
+            quickProbeTitle = "$label • GET $path",
+            quickProbeResult = pretty.take(2600)
+          )
+        }
+        _toastEvents.tryEmit("Đã đọc $label trực tiếp qua 127.0.0.1:${state.localMcpPort}")
+      }.onFailure { err ->
+        _uiState.update {
+          it.copy(
+            isRunningQuickProbe = false,
+            quickProbeTitle = "$label • Lỗi",
+            quickProbeResult = err.localizedMessage ?: err.javaClass.simpleName
+          )
+        }
+        _toastEvents.tryEmit("Lỗi đọc $label: ${err.localizedMessage}")
+      }
     }
   }
 
@@ -553,7 +641,7 @@ class GemNAiBridgeViewModel(
         bridgePort = state.antiGemBridgePort,
         hubPort = state.antiGemHubPort,
         mcpPort = state.antiGemMcpPort,
-        bearerToken = state.antiGemBearerToken
+        devToken = state.antiGemBearerToken
       )
       val openCount = results.count { it.reachable }
       _uiState.update {

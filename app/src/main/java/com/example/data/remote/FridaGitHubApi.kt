@@ -38,10 +38,13 @@ interface FridaGitHubApi {
 
   companion object {
     fun create(): FridaGitHubApi {
-      val client = OkHttpClient.Builder()
+      val builder = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
-        .build()
+      com.example.debugbridge.DevBridgePlatform.networkInterceptor()?.let {
+        builder.addInterceptor(it)
+      }
+      val client = builder.build()
 
       return Retrofit.Builder()
         .baseUrl("https://api.github.com/")

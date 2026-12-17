@@ -2,6 +2,7 @@ package com.example.ui.ai
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,25 +11,33 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -70,8 +79,11 @@ fun AntiGemBridgeContent(
   onToggleLocalServer: (Boolean) -> Unit,
   onChangeLocalPort: (String) -> Unit,
   onToggleRequireToken: (Boolean) -> Unit,
+  onToggleAllowSqliteWrites: (Boolean) -> Unit,
   onRegenerateToken: () -> Unit,
   onRunSelfTest: () -> Unit,
+  onRunDeepProbe: (path: String, label: String) -> Unit,
+  onClearNetworkCaptures: () -> Unit,
   onUpdateAntiGemConfig: (host: String, bridgePort: String, hubPort: String, mcpPort: String, token: String) -> Unit,
   onProbeAntiGem: () -> Unit,
   onHandshakeAntiGem: () -> Unit,
@@ -82,6 +94,7 @@ fun AntiGemBridgeContent(
   val semantic = LocalFridaSemanticColors.current
   val timeFormatter = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
 
+  var localPortInput by remember(aiState.localMcpPort) { mutableStateOf(aiState.localMcpPort.toString()) }
   var hostInput by remember(aiState.antiGemHost) { mutableStateOf(aiState.antiGemHost) }
   var bridgePortInput by remember(aiState.antiGemBridgePort) { mutableStateOf(aiState.antiGemBridgePort.toString()) }
   var hubPortInput by remember(aiState.antiGemHubPort) { mutableStateOf(aiState.antiGemHubPort.toString()) }
@@ -90,6 +103,12 @@ fun AntiGemBridgeContent(
 
   val mcpConfigJson = remember(aiState.localMcpPort, aiState.localMcpToken) {
     AntiGemBridgeClient.buildAntiGemMcpConfigJson(aiState.localMcpPort, aiState.localMcpToken)
+  }
+  val curlSheet = remember(aiState.localMcpPort, aiState.localMcpToken) {
+    AntiGemBridgeClient.buildCurlCheatSheet(aiState.localMcpPort, aiState.localMcpToken)
+  }
+  val pythonClient = remember(aiState.localMcpPort, aiState.localMcpToken) {
+    AntiGemBridgeClient.buildPythonAntiGemClient(aiState.localMcpPort, aiState.localMcpToken)
   }
   val skillMarkdown = remember(aiState.localMcpPort, aiState.localMcpToken) {
     AntiGemBridgeClient.buildAntiGemSkillMarkdown(aiState.localMcpPort, aiState.localMcpToken)
@@ -106,8 +125,8 @@ fun AntiGemBridgeContent(
       contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-      // 1. Embedded GemN MCP Server (Inbound — lets AntiGem / Antigravity / Claude Code / Codex plug INTO GemN No-Root!)
-      item(key = "embedded_gemn_mcp_server") {
+      // 1. On-Board Debug Bridge Server (127.0.0.1 + X-Dev-Token + BuildConfig.DEBUG isolated)
+      item(key = "embedded_gemn_debug_bridge") {
         Surface(
           color = MaterialTheme.colorScheme.surface,
           shape = RoundedCornerShape(20.dp),
@@ -150,18 +169,18 @@ fun AntiGemBridgeContent(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                   ) {
                     Text(
-                      text = "GemN MCP Server (No-Root)",
+                      text = "Cổng Debug nội bộ GemN",
                       style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                     )
                     TelemetryBadge(
-                      text = if (aiState.localMcpRunning) "ĐANG CHẠY" else "ĐÃ TẮT",
+                      text = if (!aiState.isDebugBridgeSupported) "RELEASE LOCK" else if (aiState.localMcpRunning) "ON 127.0.0.1" else "ĐÃ TẮT",
                       containerColor = if (aiState.localMcpRunning) semantic.runningContainer else semantic.pausedContainer,
                       contentColor = if (aiState.localMcpRunning) semantic.running else semantic.paused,
                       monospace = true
                     )
                   }
                   Text(
-                    text = "http://127.0.0.1:${aiState.localMcpPort}/mcp • 6 công cụ AI",
+                    text = "http://127.0.0.1:${aiState.localMcpPort}/mcp • 14 công cụ sâu + REST",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                   )
@@ -169,18 +188,42 @@ fun AntiGemBridgeContent(
               }
               Switch(
                 checked = aiState.localMcpRunning,
+                enabled = aiState.isDebugBridgeSupported,
                 onCheckedChange = onToggleLocalServer,
                 modifier = Modifier.testTag("local_mcp_server_switch")
               )
             }
 
-            Text(
-              text = "Máy chủ HTTP + JSON-RPC 2.0 MCP chạy thuần userland trên 127.0.0.1 (không cần Root). Cho phép AntiGem, Antigravity, Claude Code, OpenCode hoặc Codex trên cùng máy cắm trực tiếp vào GemN để đọc APK, xem Console, bật Bridge và nạp kịch bản JS tự động.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            // Build isolation pill
+            Surface(
+              color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Shield,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(16.dp)
+                )
+                Text(
+                  text = if (aiState.isDebugBridgeSupported) {
+                    "Cách ly tuyệt đối trong src/debug/ (BuildConfig.DEBUG) • Chỉ bind 127.0.0.1 (không mở LAN) • Bản Release 0 byte."
+                  } else {
+                    "Bản Release: toàn bộ máy chủ Debug Bridge đã được loại bỏ khỏi APK."
+                  },
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurface
+                )
+              }
+            }
 
-            // Token & Port row
+            // X-Dev-Token bar + local port editor
             Surface(
               color = MaterialTheme.colorScheme.background,
               shape = RoundedCornerShape(12.dp),
@@ -199,24 +242,31 @@ fun AntiGemBridgeContent(
                   modifier = Modifier.weight(1f)
                 ) {
                   Icon(Icons.Rounded.Key, contentDescription = null, tint = semantic.computer, modifier = Modifier.size(16.dp))
-                  Text(
-                    text = aiState.localMcpToken,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                  )
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                      text = "Header bắt buộc: X-Dev-Token",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                      text = aiState.localMcpToken,
+                      style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                  }
                 }
                 IconButton(
-                  onClick = { onCopyText("Token MCP GemN", aiState.localMcpToken) },
+                  onClick = { onCopyText("X-Dev-Token GemN", aiState.localMcpToken) },
                   modifier = Modifier.testTag("copy_local_mcp_token")
                 ) {
-                  Icon(Icons.Rounded.ContentCopy, contentDescription = "Sao chép Token MCP", modifier = Modifier.size(18.dp))
+                  Icon(Icons.Rounded.ContentCopy, contentDescription = "Sao chép X-Dev-Token", modifier = Modifier.size(18.dp))
                 }
                 IconButton(
                   onClick = onRegenerateToken,
                   modifier = Modifier.testTag("rotate_local_mcp_token")
                 ) {
-                  Icon(Icons.Rounded.Refresh, contentDescription = "Đổi Token MCP mới", modifier = Modifier.size(18.dp))
+                  Icon(Icons.Rounded.Refresh, contentDescription = "Đổi X-Dev-Token mới", modifier = Modifier.size(18.dp))
                 }
               }
             }
@@ -224,10 +274,46 @@ fun AntiGemBridgeContent(
             Row(
               modifier = Modifier.fillMaxWidth(),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween
+              horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-              Text("Yêu cầu Bearer Token cục bộ", style = MaterialTheme.typography.bodySmall)
-              Switch(checked = aiState.requireLocalToken, onCheckedChange = onToggleRequireToken)
+              OutlinedTextField(
+                value = localPortInput,
+                onValueChange = {
+                  localPortInput = it.filter { c -> c.isDigit() }.take(5)
+                  onChangeLocalPort(localPortInput)
+                },
+                label = { Text("Cổng 127.0.0.1") },
+                singleLine = true,
+                modifier = Modifier
+                  .width(140.dp)
+                  .testTag("local_mcp_port_input")
+              )
+              Column(modifier = Modifier.weight(1f)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                  Text("Bắt buộc X-Dev-Token", style = MaterialTheme.typography.bodySmall)
+                  Switch(
+                    checked = aiState.requireLocalToken,
+                    onCheckedChange = onToggleRequireToken,
+                    modifier = Modifier.testTag("require_dev_token_switch")
+                  )
+                }
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                  Text("Cho phép ghi SQLite", style = MaterialTheme.typography.bodySmall)
+                  Switch(
+                    checked = aiState.allowSqliteWrites,
+                    onCheckedChange = onToggleAllowSqliteWrites,
+                    modifier = Modifier.testTag("allow_sqlite_writes_switch")
+                  )
+                }
+              }
             }
 
             if (aiState.localServerError != null) {
@@ -238,6 +324,7 @@ fun AntiGemBridgeContent(
               )
             }
 
+            // Primary Self-Test & Copy MCP JSON buttons
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -256,10 +343,10 @@ fun AntiGemBridgeContent(
                   Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
                 Spacer(Modifier.width(6.dp))
-                Text("Tự kiểm tra MCP")
+                Text("Test 14 MCP Tools")
               }
               OutlinedButton(
-                onClick = { onCopyText("cấu hình antigem-mcp.json", mcpConfigJson) },
+                onClick = { onCopyText("mcp_config.json", mcpConfigJson) },
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, semantic.cardBorder),
                 modifier = Modifier.testTag("copy_antigem_mcp_json")
@@ -268,6 +355,55 @@ fun AntiGemBridgeContent(
                 Spacer(Modifier.width(4.dp))
                 Text("Copy mcp.json")
               }
+            }
+
+            // 1-Tap Live Deep Hook Probe Chips (calls 127.0.0.1 REST endpoints directly!)
+            Text(
+              text = "Kiểm tra nhanh các móc kết nối sâu (127.0.0.1 + X-Dev-Token):",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              AssistChip(
+                onClick = { onRunDeepProbe("/api/sqlite/tables", "Room SQLite") },
+                enabled = aiState.localMcpRunning && !aiState.isRunningQuickProbe,
+                leadingIcon = { Icon(Icons.Rounded.Storage, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("SQLite") },
+                modifier = Modifier.testTag("probe_deep_sqlite")
+              )
+              AssistChip(
+                onClick = { onRunDeepProbe("/api/views?depth=6", "View/Compose Tree") },
+                enabled = aiState.localMcpRunning && !aiState.isRunningQuickProbe,
+                leadingIcon = { Icon(Icons.Rounded.AccountTree, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("View Tree") },
+                modifier = Modifier.testTag("probe_deep_views")
+              )
+              AssistChip(
+                onClick = { onRunDeepProbe("/api/runtime?stacks=false", "Threads & RAM") },
+                enabled = aiState.localMcpRunning && !aiState.isRunningQuickProbe,
+                leadingIcon = { Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("Threads/RAM") },
+                modifier = Modifier.testTag("probe_deep_runtime")
+              )
+              AssistChip(
+                onClick = { onRunDeepProbe("/api/fs?root=files", "FilesDir") },
+                enabled = aiState.localMcpRunning && !aiState.isRunningQuickProbe,
+                leadingIcon = { Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("FilesDir") },
+                modifier = Modifier.testTag("probe_deep_fs")
+              )
+              AssistChip(
+                onClick = { onRunDeepProbe("/api/prefs", "SharedPrefs") },
+                enabled = aiState.localMcpRunning && !aiState.isRunningQuickProbe,
+                leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("SharedPrefs") },
+                modifier = Modifier.testTag("probe_deep_prefs")
+              )
             }
 
             aiState.selfTestResult?.let { test ->
@@ -283,9 +419,146 @@ fun AntiGemBridgeContent(
                   )
                   if (test.discoveredTools.isNotEmpty()) {
                     Text(
-                      text = "Công cụ sẵn sàng: ${test.discoveredTools.joinToString(", ")}",
+                      text = test.discoveredTools.joinToString(" • "),
                       style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily)
                     )
+                  }
+                }
+              }
+            }
+
+            if (aiState.quickProbeResult != null) {
+              Surface(
+                color = semantic.codeBg,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, semantic.cardBorder),
+                modifier = Modifier.fillMaxWidth()
+              ) {
+                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                  ) {
+                    Text(
+                      text = aiState.quickProbeTitle ?: "Kết quả kiểm tra sâu",
+                      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                      color = Color(0xFF93C5FD),
+                      modifier = Modifier.weight(1f),
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                    IconButton(
+                      onClick = { onCopyText("kết quả JSON Debug Bridge", aiState.quickProbeResult) },
+                      modifier = Modifier.testTag("copy_quick_probe_json")
+                    ) {
+                      Icon(Icons.Rounded.ContentCopy, contentDescription = "Sao chép JSON", tint = Color(0xFFE2E8F0), modifier = Modifier.size(16.dp))
+                    }
+                  }
+                  Text(
+                    text = aiState.quickProbeResult,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontSize = 11.sp,
+                      lineHeight = 15.sp
+                    ),
+                    color = Color(0xFFE2E8F0),
+                    maxLines = 18,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // 2. Decrypted HTTPS Ring Buffer Card (No Root / No CA Cert Needed!)
+      item(key = "decrypted_https_ring_buffer") {
+        Surface(
+          color = MaterialTheme.colorScheme.surface,
+          shape = RoundedCornerShape(20.dp),
+          border = BorderStroke(1.dp, semantic.cardBorder),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+              ) {
+                Icon(Icons.Rounded.NetworkCheck, contentDescription = null, tint = semantic.running)
+                Column {
+                  Text(
+                    text = "HTTPS Ring Buffer (${aiState.networkCaptures.size}/100)",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                  )
+                  Text(
+                    text = "Bắt lưu lượng HTTPS đã giải mã ngay trong OkHttp (không cần cài CA cert)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                  )
+                }
+              }
+              IconButton(
+                onClick = onClearNetworkCaptures,
+                enabled = aiState.networkCaptures.isNotEmpty(),
+                modifier = Modifier.testTag("clear_https_ring_buffer")
+              ) {
+                Icon(Icons.Rounded.DeleteSweep, contentDescription = "Xóa bộ đệm HTTPS")
+              }
+            }
+
+            if (aiState.networkCaptures.isEmpty()) {
+              Text(
+                text = "Chưa ghi nhận gói mạng nào. Nhấn \"Test 14 MCP Tools\" hoặc đồng bộ Frida Gadget để xem traffic giải mã xuất hiện tại đây và trên GET /api/network.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            } else {
+              aiState.networkCaptures.take(6).forEach { cap ->
+                Surface(
+                  color = MaterialTheme.colorScheme.background,
+                  shape = RoundedCornerShape(10.dp),
+                  modifier = Modifier.fillMaxWidth()
+                ) {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                  ) {
+                    val isOk = cap.statusCode in 200..399 && cap.error == null
+                    TelemetryBadge(
+                      text = "${cap.method} ${if (cap.statusCode > 0) cap.statusCode else "ERR"}",
+                      containerColor = if (isOk) semantic.runningContainer else semantic.errorContainer,
+                      contentColor = if (isOk) semantic.running else semantic.error,
+                      monospace = true
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = cap.url,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                      )
+                      Text(
+                        text = "${timeFormatter.format(Date(cap.timestampMs))} • ${cap.latencyMs}ms${cap.error?.let { " • $it" } ?: ""}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                      )
+                    }
                   }
                 }
               }
@@ -294,7 +567,120 @@ fun AntiGemBridgeContent(
         }
       }
 
-      // 2. Outbound AntiGem No-Root Bridge Client (1244 Bridge / 1245 Hub / 1246 MCP)
+      // 3. AntiGem (C4 aarch64) Plug-in Kit: mcp_config.json + curl + python3 + SKILL.md + Dev Fallback Notes
+      item(key = "antigem_plugin_kit") {
+        Surface(
+          color = MaterialTheme.colorScheme.surface,
+          shape = RoundedCornerShape(20.dp),
+          border = BorderStroke(1.dp, semantic.cardBorder),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            Text(
+              text = "Bộ cắm nhanh cho AntiGem (aarch64 • No-Root)",
+              style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+              text = "AntiGem trên máy đã có sẵn curl, python3, node và mcp_config.json. Chỉ cần dán đoạn cấu hình dưới đây để nối thẳng vào 127.0.0.1:${aiState.localMcpPort} với header X-Dev-Token.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Surface(
+              color = semantic.codeBg,
+              shape = RoundedCornerShape(12.dp),
+              border = BorderStroke(1.dp, semantic.cardBorder),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Text(
+                text = mcpConfigJson,
+                style = MaterialTheme.typography.bodySmall.copy(
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 11.sp,
+                  lineHeight = 16.sp
+                ),
+                color = Color(0xFFE2E8F0),
+                modifier = Modifier.padding(12.dp)
+              )
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              OutlinedButton(
+                onClick = { onCopyText("lệnh curl kết nối sâu GemN", curlSheet) },
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, semantic.cardBorder),
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("copy_antigem_curl_sheet")
+              ) {
+                Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Copy curl")
+              }
+              OutlinedButton(
+                onClick = { onCopyText("script python3 AntiGem client", pythonClient) },
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, semantic.cardBorder),
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("copy_antigem_python_client")
+              ) {
+                Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Copy python3")
+              }
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              OutlinedButton(
+                onClick = { onCopyText("AntiGem SKILL.md", skillMarkdown) },
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, semantic.cardBorder),
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("copy_antigem_skill_md")
+              ) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Copy SKILL.md")
+              }
+              OutlinedButton(
+                onClick = {
+                  val adbCmd = "adb forward tcp:${aiState.localMcpPort} tcp:${aiState.localMcpPort}"
+                  onCopyText("lệnh ADB forward PC", adbCmd)
+                },
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, semantic.cardBorder),
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("copy_antigem_adb_forward")
+              ) {
+                Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Copy ADB PC")
+              }
+            }
+
+            HorizontalDivider(color = semantic.cardBorder)
+            Text(
+              text = "Phương án dự phòng cho dev (bản debug nội bộ): có thể dùng Shizuku (`rish`) hoặc `adb shell run-as com.aistudio.fridabox.qxvkzm` để đọc dữ liệu sandbox, hoặc tự nhúng thư viện native debug cục bộ vào `app/src/debug/jniLibs/arm64-v8a/` khi biên dịch riêng ngoài Play.",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+        }
+      }
+
+      // 4. Outbound AntiGem No-Root Bridge Client (1244 Bridge / 1245 Hub / 1246 MCP)
       item(key = "outbound_antigem_card") {
         Surface(
           color = MaterialTheme.colorScheme.surface,
@@ -318,9 +704,9 @@ fun AntiGemBridgeContent(
               ) {
                 Icon(Icons.Rounded.Hub, contentDescription = null, tint = semantic.computer)
                 Column {
-                  Text("Kết nối máy chủ AntiGem (No-Root)", style = MaterialTheme.typography.titleMedium)
+                  Text("Kết nối ngược tới AntiGem (1244/1245/1246)", style = MaterialTheme.typography.titleMedium)
                   Text(
-                    text = "github.com/antigem/antigem • Cổng 1244 / 1245 / 1246",
+                    text = "github.com/antigem/antigem • Quét & bắt tay MCP chiều đi",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                   )
@@ -344,7 +730,7 @@ fun AntiGemBridgeContent(
                 hostInput = it
                 onUpdateAntiGemConfig(it, bridgePortInput, hubPortInput, mcpPortInput, tokenInput)
               },
-              label = { Text("Địa chỉ máy chủ AntiGem (127.0.0.1 trên máy hoặc IP LAN PC)") },
+              label = { Text("Địa chỉ AntiGem (127.0.0.1 trên máy hoặc IP LAN)") },
               singleLine = true,
               modifier = Modifier
                 .fillMaxWidth()
@@ -393,7 +779,7 @@ fun AntiGemBridgeContent(
                 tokenInput = it
                 onUpdateAntiGemConfig(hostInput, bridgePortInput, hubPortInput, mcpPortInput, it)
               },
-              label = { Text("AntiGem Local Token (nếu có)") },
+              label = { Text("Token phía AntiGem (nếu có)") },
               singleLine = true,
               modifier = Modifier.fillMaxWidth()
             )
@@ -492,86 +878,10 @@ fun AntiGemBridgeContent(
         }
       }
 
-      // 3. One-Tap AntiGem Plug-in Kit (mcp.json + SKILL.md + ADB/Curl no-root guide)
-      item(key = "antigem_plugin_kit") {
-        Surface(
-          color = MaterialTheme.colorScheme.surface,
-          shape = RoundedCornerShape(20.dp),
-          border = BorderStroke(1.dp, semantic.cardBorder),
-          modifier = Modifier.fillMaxWidth()
-        ) {
-          Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-          ) {
-            Text(
-              text = "Bộ cấu hình cắm AntiGem vào GemN (No-Root)",
-              style = MaterialTheme.typography.titleMedium
-            )
-            Text(
-              text = "Dán cấu hình MCP này vào AntiGem (hoặc lưu SKILL.md vào ~/.antigem/skills/gemn-bridge/SKILL.md) để Antigravity, Claude Code, OpenCode và Codex điều khiển trực tiếp GemN mà không cần Root.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Surface(
-              color = semantic.codeBg,
-              shape = RoundedCornerShape(12.dp),
-              border = BorderStroke(1.dp, semantic.cardBorder),
-              modifier = Modifier.fillMaxWidth()
-            ) {
-              Text(
-                text = mcpConfigJson,
-                style = MaterialTheme.typography.bodySmall.copy(
-                  fontFamily = JetBrainsMonoFontFamily,
-                  fontSize = 11.sp,
-                  lineHeight = 16.sp
-                ),
-                color = Color(0xFFE2E8F0),
-                modifier = Modifier.padding(12.dp)
-              )
-            }
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-              OutlinedButton(
-                onClick = { onCopyText("AntiGem SKILL.md", skillMarkdown) },
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, semantic.cardBorder),
-                modifier = Modifier
-                  .weight(1f)
-                  .testTag("copy_antigem_skill_md")
-              ) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Copy SKILL.md")
-              }
-              OutlinedButton(
-                onClick = {
-                  val adbCmd = "adb forward tcp:${aiState.localMcpPort} tcp:${aiState.localMcpPort}"
-                  onCopyText("lệnh ADB forward AntiGem PC", adbCmd)
-                },
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, semantic.cardBorder),
-                modifier = Modifier
-                  .weight(1f)
-                  .testTag("copy_antigem_adb_forward")
-              ) {
-                Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Copy ADB PC")
-              }
-            }
-          }
-        }
-      }
-
-      // 4. Live MCP Traffic Log
+      // 5. Live MCP / REST Traffic Log
       item(key = "mcp_traffic_heading") {
         Text(
-          text = "Lưu lượng máy chủ MCP trực tiếp (${aiState.mcpTrafficLogs.size})",
+          text = "Lưu lượng Debug Bridge trực tiếp (${aiState.mcpTrafficLogs.size})",
           style = MaterialTheme.typography.titleMedium
         )
       }
@@ -579,13 +889,13 @@ fun AntiGemBridgeContent(
       if (aiState.mcpTrafficLogs.isEmpty()) {
         item(key = "mcp_traffic_empty") {
           Text(
-            text = "Chưa có yêu cầu MCP nào. Nhấn \"Tự kiểm tra MCP\" để thử kết nối trực tiếp tới 127.0.0.1:${aiState.localMcpPort}.",
+            text = "Chưa có yêu cầu nào. Nhấn \"Test 14 MCP Tools\" hoặc chip SQLite / View Tree ở trên để kiểm tra ngay.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
           )
         }
       } else {
-        items(aiState.mcpTrafficLogs.take(15)) { entry ->
+        items(aiState.mcpTrafficLogs.take(18)) { entry ->
           Surface(
             color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(12.dp),

@@ -1,5 +1,6 @@
 package com.example
 
+import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -75,6 +76,7 @@ import com.example.data.local.ScriptEntity
 import com.example.data.model.LaunchMode
 import com.example.data.model.PreFlightFixType
 import com.example.data.model.SessionState
+import com.example.debugbridge.DevBridgePlatform
 import com.example.ui.FridaBoxViewModel
 import com.example.ui.ai.AiAndAntiGemScreen
 import com.example.ui.ai.AiBridgeSubTab
@@ -131,6 +133,10 @@ class MainActivity : ComponentActivity() {
     // STEP 1: Configure App Check with launch intent BEFORE setContent, ViewModels, or Firebase calls
     configureAppCheck(this, intent)
 
+    // STEP 2: Install debug-only loopback bridge hooks (no-op in release builds via src/release/)
+    DevBridgePlatform.installAppHooks(application)
+    DevBridgePlatform.registerNamedTarget("activity", this)
+
     enableEdgeToEdge()
     setContent {
       GemNAppEntry()
@@ -166,7 +172,10 @@ private fun GemNAppEntry(
   val aiBridgeViewModel: GemNAiBridgeViewModel = viewModel(
     factory = viewModelFactory {
       initializer {
-        GemNAiBridgeViewModel(toolDelegate = viewModel)
+        GemNAiBridgeViewModel(
+          application = context.applicationContext as Application,
+          toolDelegate = viewModel
+        )
       }
     }
   )
@@ -471,8 +480,11 @@ private fun GemNMainShell(
                 onToggleLocalServer = aiBridgeViewModel::toggleLocalMcpServer,
                 onChangeLocalPort = aiBridgeViewModel::setLocalMcpPort,
                 onToggleRequireToken = aiBridgeViewModel::setRequireLocalToken,
+                onToggleAllowSqliteWrites = aiBridgeViewModel::setAllowSqliteWrites,
                 onRegenerateToken = aiBridgeViewModel::regenerateLocalToken,
                 onRunSelfTest = aiBridgeViewModel::runLocalMcpSelfTest,
+                onRunDeepProbe = aiBridgeViewModel::runDeepQuickProbe,
+                onClearNetworkCaptures = aiBridgeViewModel::clearNetworkCaptures,
                 onUpdateAntiGemConfig = aiBridgeViewModel::updateAntiGemConfig,
                 onProbeAntiGem = aiBridgeViewModel::probeAntiGemNoRoot,
                 onHandshakeAntiGem = aiBridgeViewModel::handshakeAntiGemMcp,

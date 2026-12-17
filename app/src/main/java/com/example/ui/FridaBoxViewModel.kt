@@ -21,8 +21,9 @@ import com.example.data.model.ScriptLintResult
 import com.example.data.model.SemVer
 import com.example.data.model.SessionState
 import com.example.data.remote.FridaGitHubApi
-import com.example.data.antigem.GemNMcpToolDelegate
 import com.example.data.repository.FridaBoxRepository
+import com.example.debugbridge.DevBridgeActionDelegate
+import com.example.debugbridge.DevBridgePlatform
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -104,7 +105,7 @@ private data class LocalTransientState(
   val composedAgentPreview: Pair<String, String>? = null
 )
 
-class FridaBoxViewModel(application: Application) : AndroidViewModel(application), GemNMcpToolDelegate {
+class FridaBoxViewModel(application: Application) : AndroidViewModel(application), DevBridgeActionDelegate {
 
   private val repository = FridaBoxRepository(
     context = application.applicationContext,
@@ -173,6 +174,8 @@ class FridaBoxViewModel(application: Application) : AndroidViewModel(application
   )
 
   init {
+    DevBridgePlatform.registerNamedTarget("viewmodel", this)
+    DevBridgePlatform.registerNamedTarget("repository", repository)
     viewModelScope.launch {
       repository.ensureInitialSeed()
     }
@@ -839,6 +842,44 @@ class FridaBoxViewModel(application: Application) : AndroidViewModel(application
       message = message
     )
     incrementUnreadLogs()
+  }
+
+  override fun triggerInternalAction(action: String, argument: String?): Pair<Boolean, String> {
+    return when (action.trim().lowercase()) {
+      "open_console" -> {
+        setConsoleOpen(true)
+        true to "Đã mở Console nổi nội bộ GemN"
+      }
+      "close_console" -> {
+        setConsoleOpen(false)
+        true to "Đã đóng Console nổi nội bộ GemN"
+      }
+      "diagnostic_ping" -> {
+        emitDiagnosticPing()
+        true to "Đã gửi gói kiểm tra chẩn đoán vào Console"
+      }
+      "toggle_theme" -> {
+        toggleDarkTheme()
+        true to "Đã chuyển đổi giao diện Sáng / Tối"
+      }
+      "stop_all_sessions" -> {
+        stopAllSessions()
+        true to "Đã dừng toàn bộ phiên đang chạy"
+      }
+      "sync_gadgets" -> {
+        syncOfficialGadgetReleases()
+        true to "Đang đồng bộ danh mục Frida Gadget chính thức (và ghi vào HTTPS Ring Buffer)"
+      }
+      "clear_console" -> {
+        clearConsole()
+        true to "Đã xóa nhật ký Console"
+      }
+      "search" -> {
+        setSearchQuery(argument.orEmpty())
+        true to "Đã lọc không gian làm việc với từ khóa '${argument.orEmpty()}'"
+      }
+      else -> false to "Action không hỗ trợ: '$action'. Dùng: open_console, close_console, diagnostic_ping, toggle_theme, stop_all_sessions, sync_gadgets, clear_console, search."
+    }
   }
 
   private fun markSessionDirtyIfRunning(packageName: String) {
