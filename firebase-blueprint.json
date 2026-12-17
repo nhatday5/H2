@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "PlayAccountProfile": {
+      "title": "PlayAccountProfile",
+      "description": "Google / CH Play gaming account profile linked by an authenticated user in GemN.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the profile owner."
+        },
+        "gamerTag": {
+          "type": "string",
+          "description": "Custom display gamer tag shown when connecting games to CH Play."
+        },
+        "email": {
+          "type": "string",
+          "description": "Authenticated Google / CH Play account email address."
+        },
+        "autoConnectGames": {
+          "type": "boolean",
+          "description": "Automatically attach CH Play account session when launching a linked game."
+        },
+        "syncCloudSaves": {
+          "type": "boolean",
+          "description": "Sync linked game session metadata and play profiles to Firestore."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on profile update."
+        }
+      },
+      "required": [
+        "userId",
+        "gamerTag",
+        "email",
+        "autoConnectGames",
+        "syncCloudSaves",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LinkedGameProfile": {
+      "title": "LinkedGameProfile",
+      "description": "A specific Android game linked to the user's CH Play gaming profile in GemN.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this linked game record."
+        },
+        "gameName": {
+          "type": "string",
+          "description": "Display name of the game."
+        },
+        "packageName": {
+          "type": "string",
+          "description": "Android package identifier of the game."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["CONNECTED", "PAUSED"],
+          "description": "Current CH Play link status for this game."
+        },
+        "autoLinkEnabled": {
+          "type": "boolean",
+          "description": "Whether CH Play account automatically links when this game launches."
+        },
+        "sessionCount": {
+          "type": "integer",
+          "description": "Number of launched gaming sessions synced with CH Play."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional user notes or launch profile memo for this game."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on update."
+        }
+      },
+      "required": [
+        "userId",
+        "gameName",
+        "packageName",
+        "status",
+        "autoLinkEnabled",
+        "sessionCount",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/PlayAccountProfile"
+      },
+      "description": "Owner-only Google / CH Play gaming account profile document."
+    },
+    "/users/{userId}/gameLinks/{linkId}": {
+      "schema": {
+        "$ref": "#/entities/LinkedGameProfile"
+      },
+      "description": "User-scoped subcollection of Android games linked to the user's CH Play account."
+    }
+  }
+}

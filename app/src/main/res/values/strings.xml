@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">GemN</string>
+    <string name="nav_workspace">Không gian</string>
+    <string name="nav_scripts">Kịch bản</string>
+    <string name="nav_gadgets">Gadget</string>
+    <string name="nav_guide">CH Play &amp; HD</string>
+    <string name="workspace_title">GemN</string>
+    <string name="workspace_subtitle">Không gian phân tích động &amp; kết nối CH Play</string>
+    <string name="import_apk_file">Nhập file APK (SAF)</string>
+    <string name="clone_installed_app">Nhân bản app đã cài</string>
+    <string name="mode_on_device">Tại máy</string>
+    <string name="mode_computer">Máy tính</string>
+    <string name="mode_clean">Sạch</string>
+    <string name="action_launch">Khởi chạy</string>
+    <string name="action_stop">Dừng</string>
+    <string name="action_restart">Chạy lại</string>
+    <string name="action_save">Lưu</string>
+    <string name="action_save_relaunch">Lưu &amp; Chạy lại</string>
+    <string name="console_title">Bảng điều khiển Console</string>
+    <string name="console_export">Xuất file log</string>
+    <string name="console_clear">Xóa log</string>
+    <string name="onboarding_title">Chào mừng đến với GemN</string>
+    <string name="onboarding_cta">Vào không gian làm việc</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "GemN",
+  "description": "GemN — Không gian phân tích động Android tiếng Việt tích hợp kết nối tài khoản Google Play (CH Play) khi chơi game, Frida Gadget, trình soạn thảo kịch bản JS và bảng Console nổi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

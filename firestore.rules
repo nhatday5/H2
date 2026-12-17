@@ -1,0 +1,95 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPlayAccountProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.gamerTag is string && data.gamerTag.size() >= 2 && data.gamerTag.size() <= 32 &&
+             data.email is string && data.email.size() <= 120 &&
+             data.autoConnectGames is bool &&
+             data.syncCloudSaves is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLinkedGameProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.gameName is string && data.gameName.size() >= 1 && data.gameName.size() <= 80 &&
+             data.packageName is string && data.packageName.size() >= 3 && data.packageName.size() <= 140 &&
+             data.status is string && data.status in ['CONNECTED', 'PAUSED'] &&
+             data.autoLinkEnabled is bool &&
+             data.sessionCount is int && data.sessionCount >= 0 && data.sessionCount <= 1000000 &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Owner-only CH Play / Google gaming account profile
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'gamerTag', 'email', 'autoConnectGames', 'syncCloudSaves', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'gamerTag', 'email', 'autoConnectGames', 'syncCloudSaves', 'createdAt', 'updatedAt']) &&
+                       isValidPlayAccountProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidPlayAccountProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['gamerTag', 'email', 'autoConnectGames', 'syncCloudSaves', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // User-scoped linked games subcollection
+      match /gameLinks/{linkId} {
+        allow get: if isOwner(userId) && isValidId(linkId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(linkId) &&
+                         incoming().keys().hasAll(['userId', 'gameName', 'packageName', 'status', 'autoLinkEnabled', 'sessionCount', 'notes', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'gameName', 'packageName', 'status', 'autoLinkEnabled', 'sessionCount', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidLinkedGameProfile(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(linkId) &&
+                         isValidLinkedGameProfile(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().packageName == existing().packageName &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['gameName', 'status', 'autoLinkEnabled', 'sessionCount', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(linkId);
+      }
+    }
+  }
+}
